@@ -1,8 +1,0 @@
-/target
-**/*.rs.bk
-*.pdb
-
-# Output people generate while trying the tool out.
-/context.md
-/context.xml
-/context.json
