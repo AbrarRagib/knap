@@ -1,0 +1,53 @@
+[package]
+name = "ctxpack"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Pack a repository into an LLM context window, under a hard token budget. Fast."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/OWNER/ctxpack"
+homepage = "https://github.com/OWNER/ctxpack"
+documentation = "https://docs.rs/ctxpack"
+readme = "README.md"
+keywords = ["llm", "context", "prompt", "cli", "ai"]
+categories = ["command-line-utilities", "development-tools"]
+exclude = ["/.github", "/benches", "/tests"]
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.4", features = ["derive"] }
+globset = "0.4"
+ignore = "0.4"
+rayon = "1.8"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+
+[dev-dependencies]
+criterion = { version = "0.5", default-features = false, features = [
+    "cargo_bench_support",
+] }
+tempfile = "3"
+
+[[bench]]
+name = "pack"
+harness = false
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+rust_2018_idioms = "warn"
+
+[lints.clippy]
+all = "warn"
+pedantic = "warn"
+module_name_repetitions = "allow"
+cast_precision_loss = "allow"
+cast_possible_truncation = "allow"
+cast_sign_loss = "allow"
