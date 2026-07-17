@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  # NOTE: `RUSTFLAGS: -D warnings` is deliberately *not* set globally.
+  # It applies to dependencies as well as this crate, busts the build cache,
+  # and turns a warning in a benchmark macro into a failure of the MSRV job.
+  # Warnings are denied per-job below, where they are actually meaningful.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fmt:
+    name: rustfmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  clippy:
+    name: clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned on purpose. `clippy::pedantic` plus `-D warnings` plus a
+      # floating `stable` toolchain means every six-week Rust release can break
+      # CI on a commit that changed nothing. Pinning to the MSRV keeps the lint
+      # gate reproducible; bump it deliberately and fix the new lints in that
+      # same PR, rather than being ambushed by them in an unrelated one.
+      - uses: dtolnay/rust-toolchain@1.75.0
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      # `-- -D warnings` denies warnings for this crate only, unlike RUSTFLAGS.
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+
+  test:
+    name: test / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # Tests run on floating stable and do NOT deny warnings: a new rustc lint
+      # should not turn a green test suite red.
+      - run: cargo test --all-features --locked
+
+  msrv:
+    name: msrv (1.75)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.75.0
+      - uses: Swatinem/rust-cache@v2
+      # --locked matters here: the committed lockfile is what pins the
+      # dependency tree to versions that still build on the declared MSRV.
+      # This job answers one question — does it compile on 1.75 — so it does
+      # not deny warnings.
+      - run: cargo check --all-targets --locked
+
+  docs:
+    name: docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned for the same reason as clippy: rustdoc lints drift too.
+      - uses: dtolnay/rust-toolchain@1.75.0
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo doc --no-deps --all-features --locked
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  dogfood:
+    name: dogfood
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # If ctxpack cannot pack its own repository, it does not ship.
+      - run: cargo run --release --locked -- . --budget 50000 --stats --output /dev/null
